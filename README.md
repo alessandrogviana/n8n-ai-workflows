@@ -49,13 +49,13 @@ run `docker compose up -d` again.
 
 `POST /webhook/triage` puts a customer message in a queue: order, return, product or other.
 
-| Check, in code | If it fails |
-|---|---|
-| The message has an id and a text of up to 2,000 characters | Refused with 400, and the AI is not called |
-| The AI answered | Human review |
-| The answer is JSON with exactly the two expected fields | Human review |
-| The category is on the list | Human review |
-| The words that the AI quotes are really in the message | Human review |
+| Check, in code | Why | If it fails |
+|---|---|---|
+| The message has an id and up to 2,000 characters | A bad request should not cost an AI call | Refused with 400 |
+| The AI answered | A customer must not wait for a service that is down | Human review |
+| The answer is JSON with exactly two fields | An extra field means the AI did something else | Human review |
+| The category is on the list | An invented queue is one that nobody reads | Human review |
+| The words that the AI quotes are in the message | Invented words mean that the choice has no basis | Human review |
 
 The reason is saved with the message. The same message sent twice creates one task.
 
@@ -64,8 +64,8 @@ The reason is saved with the message. The same message sent twice creates one ta
 ![The weekly summary workflow](docs/weekly-summary.png)
 
 Runs every Monday at 8:00 UTC, or with `POST /webhook/weekly-summary`. Code calculates every figure.
-The AI writes only a comment, which is dropped if it has a number that is not in the figures. The
-report goes out either way.
+The AI writes only a comment, which is dropped if it has a number that is not in the figures: a
+manager would trust an invented one as much as a real one. The report goes out either way.
 
 ### 3. Error alert
 
@@ -74,6 +74,8 @@ report goes out either way.
 The other workflows name this one in their settings, so n8n runs it when one of them fails. The alert
 says which workflow and step failed and why, without the customer's message. `POST /webhook/fail`
 calls a small [workflow that always fails](workflows/4-fail-on-purpose.json), to see it working.
+
+![The workflow that fails on purpose](docs/fail-on-purpose.png)
 
 ## How it is built
 
@@ -88,7 +90,7 @@ flowchart LR
 
 | Path | What it is |
 |---|---|
-| `workflows/` | The workflows, as n8n exports them |
+| `workflows/` | The workflows, in the format that n8n imports and exports |
 | `import.sh` | Imports them and turns them on |
 | `store_api/main.py` | Simulated store: sales, queues, reports and alerts |
 | `store_api/ai.py` | The AI: a real model, fixed answers or a failure on request |
