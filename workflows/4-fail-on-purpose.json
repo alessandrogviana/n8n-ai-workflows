@@ -1,0 +1,69 @@
+{
+  "id": "LarkfieldFailure",
+  "name": "4. Fail on purpose",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Fail on purpose\nCall it to see the error alert working.",
+        "width": 460,
+        "height": 100
+      },
+      "id": "39fe620a-df21-5638-987d-a8fee0c33a0a",
+      "name": "Note: Fail on purpose",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fail",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "afe8094b-ab28-5144-8582-a634f81e3474",
+      "name": "Start",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6610d498-088b-5910-beb3-d058a083727c"
+    },
+    {
+      "parameters": {
+        "jsCode": "throw new Error('Failed on purpose');"
+      },
+      "id": "138b8584-1814-5b61-8774-653059165a4f",
+      "name": "Break",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Break",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LarkfieldAlerts1"
+  }
+}

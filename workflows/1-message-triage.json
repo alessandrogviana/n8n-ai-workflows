@@ -1,0 +1,253 @@
+{
+  "id": "LarkfieldTriage1",
+  "name": "1. Message triage",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Message triage\nThe AI suggests a queue. Code accepts the suggestion only if the format, the category and the quoted words are right. Everything else goes to a person.",
+        "width": 460,
+        "height": 170
+      },
+      "id": "e4878205-3127-5940-a709-c722f2668cac",
+      "name": "Note: Message triage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "triage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b9a6608a-2314-55dd-9de6-65f80805003d",
+      "name": "Message received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "43746856-35cc-5438-a5d4-a4ec262c4a78"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs before the AI: a bad request should not cost a model call.\nconst { message_id, text } = $json.body ?? {};\nconst valid =\n  typeof message_id === 'string' && /^[\\w-]{1,40}$/.test(message_id) &&\n  typeof text === 'string' && text.trim().length > 0 && text.length <= 2000;\n\nreturn [{ json: { valid, message_id, text } }];"
+      },
+      "id": "f128b506-8347-51b5-9dcf-375bfd4b23c1",
+      "name": "Check the message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "82d92db2-654b-506b-be09-616d6e41e6fb",
+      "name": "Is it valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://store-api:8000/ai",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ task: 'classify', text: $json.text }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "fc1f3a21-0a39-5c2f-a6df-eb62b8e0b660",
+      "name": "Ask the AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The AI only suggests. This code decides, and any doubt goes to a person.\nconst { message_id, text } = $('Check the message').first().json;\nconst categories = ['order', 'return', 'product', 'other'];\nconst simple = (value) => value.toLowerCase().replace(/\\s+/g, ' ').trim();\n\nfunction check(raw) {\n  if (typeof raw !== 'string') return ['human_review', 'ai_unavailable'];\n\n  let answer;\n  try {\n    answer = JSON.parse(raw);\n  } catch {\n    return ['human_review', 'not_json'];\n  }\n\n  // Exactly these two fields: an extra one means the answer is not what was asked for.\n  const fields = Object.keys(answer ?? {}).sort().join();\n  if (fields !== 'category,evidence' || typeof answer.evidence !== 'string') {\n    return ['human_review', 'wrong_format'];\n  }\n  if (!categories.includes(answer.category)) return ['human_review', 'unknown_category'];\n\n  // The quoted words must really be in the message.\n  const evidence = simple(answer.evidence);\n  if (evidence.length < 3 || !simple(text).includes(evidence)) {\n    return ['human_review', 'evidence_not_in_message'];\n  }\n  return [answer.category, 'accepted'];\n}\n\nconst [queue, reason] = check($json.text);\nreturn [{ json: { message_id, text, queue, reason } }];"
+      },
+      "id": "1820d4df-fd89-554d-bcf0-98dea72e5434",
+      "name": "Check the AI answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://store-api:8000/queues/{{ $json.queue }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message_id: $json.message_id, text: $json.text, reason: $json.reason }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "aa6df7ab-e748-512d-954e-ddb4e2c47365",
+      "name": "Put in the queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ queue: $('Check the AI answer').first().json.queue, reason: $('Check the AI answer').first().json.reason }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "476501ea-8de6-5ec6-b9de-6d4d243ae973",
+      "name": "Answer with the queue",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"message_id and text are required\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "b73fd980-792c-5b89-8abd-1f580eecdd05",
+      "name": "Refuse the message",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Message received": {
+      "main": [
+        [
+          {
+            "node": "Check the message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the message": {
+      "main": [
+        [
+          {
+            "node": "Is it valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it valid?": {
+      "main": [
+        [
+          {
+            "node": "Ask the AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse the message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the AI": {
+      "main": [
+        [
+          {
+            "node": "Check the AI answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the AI answer": {
+      "main": [
+        [
+          {
+            "node": "Put in the queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put in the queue": {
+      "main": [
+        [
+          {
+            "node": "Answer with the queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LarkfieldAlerts1"
+  }
+}

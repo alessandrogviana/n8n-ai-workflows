@@ -1,0 +1,217 @@
+{
+  "id": "LarkfieldWeekly1",
+  "name": "2. Weekly summary",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly summary\nCode calculates the figures. The AI only comments on them, and the comment is dropped if it has a number that is not in the figures.",
+        "width": 460,
+        "height": 150
+      },
+      "id": "495df7ab-352f-598c-9775-cf7871d0100c",
+      "name": "Note: Weekly summary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "8916b1c9-6728-54b5-b606-c075c31e3135",
+      "name": "Every Monday at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "weekly-summary",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e903495c-7615-52c9-a9f6-5deee777363d",
+      "name": "Run now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "bc690a65-cd1c-53ae-8f7b-ba3d855d0b67"
+    },
+    {
+      "parameters": {
+        "url": "http://store-api:8000/sales",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "9465a348-4a0c-5d61-94e4-b6402e7bbdad",
+      "name": "Read the sales",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Every figure in the report comes from here, never from the AI.\nconst { this_week, last_week } = $json;\nconst sum = (orders) => orders.reduce((total, order) => total + order.total_cents, 0);\nconst money = (cents) =>\n  '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });\n\nconst revenue = sum(this_week);\nconst before = sum(last_week);\nconst categories = {};\nfor (const order of this_week) {\n  categories[order.category] = (categories[order.category] ?? 0) + order.total_cents;\n}\nconst [top, topCents] = Object.entries(categories).sort((a, b) => b[1] - a[1])[0] ?? ['none', 0];\n\nreturn [{\n  json: {\n    orders: this_week.length,\n    orders_last_week: last_week.length,\n    revenue: money(revenue),\n    revenue_last_week: money(before),\n    // Without sales last week there is nothing to compare with.\n    change: before ? (((revenue - before) / before) * 100).toFixed(1) + '%' : 'not available',\n    top_category: top,\n    top_category_revenue: money(topCents),\n  },\n}];"
+      },
+      "id": "ce58c43e-4e1c-5ca9-9ae1-8fae6b9a251f",
+      "name": "Calculate the figures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://store-api:8000/ai",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ task: 'comment', text: JSON.stringify($json) }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "20176588-5f7b-54e0-b280-e703af415a8b",
+      "name": "Ask for a comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A comment may only repeat numbers that are in the figures.\nconst figures = $('Calculate the figures').first().json;\nconst numbers = (value) =>\n  (String(value).match(/\\d[\\d,]*(?:\\.\\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, '')));\n\nconst known = new Set(Object.values(figures).flatMap(numbers));\nconst comment = typeof $json.text === 'string' ? $json.text.trim() : '';\n\nlet comment_check = 'accepted';\nif (!comment) comment_check = 'ai_unavailable';\nelse if (comment.length > 400) comment_check = 'too_long';\nelse if (numbers(comment).some((n) => !known.has(n))) comment_check = 'number_not_in_figures';\n\n// The report always goes out. Only the comment can be missing.\nreturn [{\n  json: { figures, comment: comment_check === 'accepted' ? comment : null, comment_check },\n}];"
+      },
+      "id": "6dabfe70-0be4-5622-bc7d-a682b977d3e6",
+      "name": "Check the comment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://store-api:8000/reports",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "ae2c18ff-8c59-5a08-bed9-e58bbee1820a",
+      "name": "Save the report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday at 8": {
+      "main": [
+        [
+          {
+            "node": "Read the sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Read the sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the sales": {
+      "main": [
+        [
+          {
+            "node": "Calculate the figures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate the figures": {
+      "main": [
+        [
+          {
+            "node": "Ask for a comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for a comment": {
+      "main": [
+        [
+          {
+            "node": "Check the comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the comment": {
+      "main": [
+        [
+          {
+            "node": "Save the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LarkfieldAlerts1"
+  }
+}

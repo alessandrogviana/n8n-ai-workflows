@@ -1,0 +1,50 @@
+name: larkfield-n8n
+
+services:
+  store-api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    ports: ["127.0.0.1:8803:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  n8n: &n8n
+    image: n8nio/n8n:3.7.4@sha256:4081c664e5529bf7c67ef82a95c843a3d2ab7e338f710e8ce6c69d4719e0105c
+    ports: ["127.0.0.1:5680:5678"]
+    environment:
+      N8N_WEBHOOK_URL: http://localhost:5680/
+      GENERIC_TIMEZONE: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    volumes:
+      - n8n:/home/node/.n8n
+      - ./workflows:/workflows:ro
+    depends_on:
+      store-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz/readiness"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Only runs when asked for: docker compose run --rm import
+  import:
+    <<: *n8n
+    profiles: [import]
+    ports: []
+    depends_on: []
+    entrypoint: ["sh", "/import.sh"]
+    volumes:
+      - n8n:/home/node/.n8n
+      - ./workflows:/workflows:ro
+      - ./import.sh:/import.sh:ro
+
+volumes:
+  n8n:

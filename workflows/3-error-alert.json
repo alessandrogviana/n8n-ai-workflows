@@ -1,0 +1,96 @@
+{
+  "id": "LarkfieldAlerts1",
+  "name": "3. Error alert",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error alert\nThe other workflows name this one in their settings. It runs when any of them fails.",
+        "width": 460,
+        "height": 130
+      },
+      "id": "7cb9abe6-7261-59bf-8066-d1832afd3443",
+      "name": "Note: Error alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e848f1c3-ea09-51bd-b596-1e1d486da4f0",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Where it failed and why. The customer's message is left out on purpose.\nconst { workflow, execution } = $json;\nreturn [{\n  json: {\n    workflow: workflow?.name ?? 'unknown',\n    node: execution?.lastNodeExecuted ?? 'unknown',\n    message: String(execution?.error?.message ?? 'No details').slice(0, 300),\n    execution_id: String(execution?.id ?? 'unknown'),\n  },\n}];"
+      },
+      "id": "990af6c9-c119-5618-936d-ef8ee35dfc2a",
+      "name": "Write the alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://store-api:8000/alerts",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "16884218-4df8-59af-92fd-d41c95d00f91",
+      "name": "Send the alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Write the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the alert": {
+      "main": [
+        [
+          {
+            "node": "Send the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
