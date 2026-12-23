@@ -3,6 +3,7 @@ name = "n8n-ai-workflows"
 version = "0.1.0"
 description = "n8n workflows that check AI output in code before acting on it."
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = []
 
 [project.optional-dependencies]
