@@ -4,16 +4,19 @@ version = "0.1.0"
 description = "n8n workflows that check AI output in code before acting on it."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = []
+dependencies = ["fastapi==0.168.4", "httpx==0.29.0", "uvicorn==0.58.0"]
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.8"]
 
 [tool.setuptools]
-packages = []
+packages = ["store_api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["flows: calls the workflows in a running n8n (see README)"]
+addopts = "-m 'not flows'"
 
 [tool.ruff]
 line-length = 100
